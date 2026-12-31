@@ -11,6 +11,7 @@ import {Scatter} from './scatter.js';
 import {Post} from './post.js';
 import {Physics} from './physics.js';
 import {buildLevel,keepOut} from './level.js';
+import {dress} from './dress.js';
 import {Input} from './input.js';
 import {Audio} from './audio.js';
 import {FX} from './fx.js';
@@ -22,8 +23,10 @@ import {Crowd} from './crowd.js';
 import {Jeep} from './jeep.js';
 import {Mission,loadSave} from './mission.js';
 import {UI} from './ui.js';
+import {Guide} from './guide.js';
 import {S as ST} from './rules.js';
 const Q=new URLSearchParams(location.search),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),DEG=Math.PI/180;
+const TOUR=[[-12,-26,2.05,-26.4,-46,2.2,52,30,.12],[-203.5,319,1.75,-189,300,2.4,46,14,.55],[8.5,176,1.9,27,165.5,1.7,50,19,.5],[33.2,97.5,1.15,46,106,1.2,50,7,.75],[-22,-93.2,1.55,-31.6,-97,1.25,46,10,.6],[-189.5,-385.2,1.7,-179,-400.5,2.5,50,17,.5]];
 class Game{
   constructor(){this.state='load';this.time=0;this.preset=PRESETS[Q.get('q')]?Q.get('q'):settings.preset;this.q=PRESETS[this.preset];this.res=1;this.quiet=false;this.ui=new UI(this)}
   async boot(){
@@ -36,8 +39,8 @@ class Game{
     this.shading=new Shading(scene,cam,q);const A=this.assets=new Assets(r,q);await A.load(p=>this.ui.load(p*.86));this.ui.load(.88,'Laying out the ground');await tick();
     const T=this.T=new Terrain(A,this.shading,scene,q);const sky=this.sky=makeSky(scene,r,A);this.env=sky.env;this.scatter=new Scatter(scene,A,this.shading,T,q,keepOut);this.ui.load(.92);await tick();
     const phys=this.phys=await Physics.create();phys.ground(T);for(const s of this.scatter.solids){if(s.kind==='tree'){phys.box(s.x,T.height(s.x,s.z)+1.2,s.z,.42*s.sc,2.6,.42*s.sc,0,'wood')}else phys.mesh(s.geo,s.m,'stone')}
-    this.level=buildLevel({assets:A,shading:this.shading,env:sky.env,phys,scene,terrain:T,q});this.ui.load(.95,'Placing people');await tick();
-    this.post=new Post(r,scene,cam,q);this.fx=new FX(scene,this.shading);this.people=new People(A,this.shading,scene);this.player=new Player(this);this.vm=new ViewModel(this);this.jeep=new Jeep(this,this.level.jeep);this.soldiers=new Soldiers(this);this.crowd=new Crowd(this);this.mission=new Mission(this);this.mission.start(null);this.mission.queue=[];
+    this.level=buildLevel({assets:A,shading:this.shading,env:sky.env,phys,scene,terrain:T,q});this.dress=dress({assets:A,shading:this.shading,env:sky.env,phys,scene,terrain:T,level:this.level,q});this.ui.load(.95,'Placing people');await tick();
+    this.post=new Post(r,scene,cam,q);this.fx=new FX(scene,this.shading);this.people=new People(A,this.shading,scene);this.player=new Player(this);this.vm=new ViewModel(this);this.jeep=new Jeep(this,this.level.jeep);this.soldiers=new Soldiers(this);this.crowd=new Crowd(this);this.mission=new Mission(this);this.guide=new Guide(this);this.mission.start(null);this.mission.queue=[];
     this.input.onUnlock=()=>{if(this.state==='play'&&!Q.has('test'))this.pause()};addEventListener('resize',()=>this.resize());document.addEventListener('visibilitychange',()=>{if(document.hidden&&this.state==='play')this.pause()});this.resize();this.applySettings();
     this.ui.load(.98,'Warming up');await tick();this.titleCam(0);this.view(.016);await tick();this.view(.016);await snd;this.ui.load(1);
     addEventListener('pointerdown',()=>this.audio.start(),{once:true});addEventListener('keydown',()=>this.audio.start(),{once:true});
@@ -45,7 +48,7 @@ class Game{
   applySettings(){this.audio.setVolume?.();if(this.r)this.resize()}
   resize(){const w=innerWidth,h=innerHeight;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();const s=this.q.scale*Math.min(1.35,Math.max(1,devicePixelRatio))*this.res;this.r.setPixelRatio(1);const W=Math.max(320,Math.round(w*s)),H=Math.max(180,Math.round(h*s));this.r.setSize(W,H,false);this.post.resize(W,H);this.shading.resize()}
   // ---------------------------------------------------------------- flow
-  begin(save){this.audio.start();this.ui.close();this.ui.fade('full');this.mission.start(save);this.state='play';this.input.enabled=true;this.input.clear();this.input.lock();this.ui.show(true);this.ui.tasks(false);this.ui.map(false);if(!save)this.mission.checkpoint();setTimeout(()=>this.ui.fade(''),350)}
+  begin(save){this.audio.start();this.ui.close();this.ui.fade('full');this.mission.start(save);this.guide.reset(!save);this.state='play';this.input.enabled=true;this.input.clear();this.input.lock();this.ui.show(true);this.ui.tasks(false);this.ui.map(false);if(!save)this.mission.checkpoint();setTimeout(()=>this.ui.fade(''),350)}
   pause(){if(this.state!=='play')return;this.state='pause';this.input.enabled=false;this.input.unlock();this.input.clear();this.ui.map(false);this.ui.tasks(false);this.tk=this.mp=false;this.ui.show(false);this.ui.pause();this.audio.set('engine',0)}
   resume(){this.ui.close();this.ui.show(true);this.state='play';this.input.enabled=true;this.input.clear();this.input.lock();this.last=performance.now()}
   retry(){const s=loadSave()||this.mission.last;const n=(this.mission.stats.retries||0);this.begin(s||null);this.mission.stats.retries=n}
@@ -102,8 +105,9 @@ class Game{
     if(w&&!this.inCar&&!this.viewMode){const f=this.cam.getWorldDirection(V()),r=this.phys.ray(this.cam.position,f,.85);this.near=!!r&&r.t<(w.id==='carbine'?.62:.42)}
     vm.update(dt,this.cam,{hide:this.inCar||!!this.viewMode||P.hp.dead||M.over==='won',aim:I.aiming&&live,aimTime:w?.d.aimTime,sprint:P.sprint&&P.speed>3.5,near:this.near,lx,ly,bob:P.bob,speed:P.ground?P.speed:0,stamina:P.stamina,land:P.landK,lean:P.lean,trigger:I.firing,empty:w&&w.ammo===0&&!w.reloading});
     if(this.inCar&&!this.jeep.out)vm.drive(this.cam,this.jeep);
+    if(!this.viewMode&&!this.inCar&&S.dof&&ads>.05){const r=this.phys.ray(this.cam.position,this.cam.getWorldDirection(V()),400);this.post.focus(dt,Math.max(6,r?r.t:400),ads*.75,ads)}else this.post.focus(dt,60,0,0);
     this.fx.update(dt,this.cam.position,(x,y,z)=>{const r=this.phys.ray({x,y,z},{x:0,y:-1,z:0},4);return r?y-r.t:this.T.height(x,z)},p=>this.audio.play('click',{at:p,vol:.10,rate:2.6,ref:1}));
-    this.hudUpdate(dt);this.sound(dt)}
+    this.hudUpdate(dt);this.guide.update(dt,Math.abs(lx)+Math.abs(ly));this.sound(dt)}
   doReload(){const w=this.weapon;const T=w.reload();if(T){this.vm.startReload(T,w.ammo===0);this.ui.ammo(T+1)}}
   hudUpdate(dt){const P=this.player,ui=this.ui,M=this.mission;const list=[];const y0=this.inCar?this.jeep.heading:P.yaw;const rel=p=>Math.atan2(p.x-P.pos.x,-(p.z-P.pos.z))+y0;if(!M.over){for(const g of this.soldiers.all){if(g.dead||g.det.meter<.10||g.state>=ST.COMBAT&&g.lastT<1)continue;if(g.pos.distanceTo(P.pos)>80)continue;if(g.state===ST.UNAWARE&&!(g.s?.visible>0)&&g.det.meter<.2)continue;list.push({a:rel(g.pos),k:Math.min(1,g.det.meter),h:g.state>=ST.ALERTED?1:0})}if(M.undercover&&this.crowd.cover>.06)for(const n of this.crowd.all)if(n.seen)list.push({a:rel(n.p.root.position),k:this.crowd.cover,h:this.crowd.cover>.68?1:0})}
     P.hurtK=Math.max(0,(P.hurtK||0)-dt*.8);ui.arc(list,P.hurtK>0&&this.hurtFrom?{a:rel(this.hurtFrom),k:P.hurtK}:null);ui.dot(!!this.weapon&&!this.viewMode&&!this.inCar&&(this.vm.adsK||0)<.3&&!P.sprint&&!M.over);
@@ -111,9 +115,12 @@ class Game{
     if(this.viewMode){const r=this.phys.ray(this.cam.position,this.cam.getWorldDirection(V()),900);ui.optic(this.viewMode==='binoc'?(r?Math.round(r.t)+' m':'No range'):'Field camera, white hot. '+(r?Math.round(r.t)+' m':'No range'))}}
   sound(dt){const P=this.player,A=this.audio;A.listener(this.cam);const lvl=this.soldiers.level(),nearG=lvl>=ST.ALERTED;const in_=this.lightAt(P.pos)<1;A.set('wind',in_?.05:.20+Math.sin(this.time*.21)*.05,1,.8);A.set('crickets',in_?.01:.028,1,1);A.mood(dt,this.mission.over?0:lvl>=ST.COMBAT?1:lvl>=ST.ALERTED?.8:lvl>=ST.SEARCHING?.55:lvl>=ST.SUSPICIOUS?.32:this.mission.flags.kitDone?.14:this.crowd.cover*.6);
     if(A.ready){const q=P.hp.hp<38?1-P.hp.hp/38:0;A.muffle.frequency.setTargetAtTime(20000-q*17500,A.ctx.currentTime,.3);if(q>0&&!P.hp.dead&&(this.hb=(this.hb||0)-dt)<0){this.hb=.9-q*.25;A.play('heart',{vol:.35+q*.4})}if(P.stamina<.3&&(this.br=(this.br||0)-dt)<0){this.br=2.6;A.play('breath',{vol:.22*(1-P.stamina)})}}}
-  titleCam(dt){this.titleT=(this.titleT||0)+dt;const t=this.titleT,c=this.cam;const x=-12+Math.sin(t*.022)*3,z=-26+Math.cos(t*.018)*2;c.position.set(x,this.T.height(x,z)+2.05+Math.sin(t*.05)*.15,z);c.rotation.set(.015+Math.sin(t*.04)*.008,.62+Math.sin(t*.021)*.11,0,'YXZ');c.fov=52;c.updateProjectionMatrix();c.updateMatrixWorld(true)}
+  // the title follows the route as the page is scrolled: stand, look, focus distance and lens for each place
+  titleCam(dt){this.titleT=(this.titleT||0)+dt;const t=this.titleT,c=this.cam,A=TOUR,calm=this.calm??=matchMedia('(prefers-reduced-motion: reduce)').matches;const want=Math.min(A.length-1,Math.max(0,this.ui.travel||0));let p=this.tp??0;p=calm?Math.round(want):p+(want-p)*(1-Math.exp(-3.4*dt));if(Math.abs(p-want)<.0004)p=want;this.tp=p;const i=Math.min(A.length-2,Math.floor(p)),u=p-i,e=u*u*u*(u*(u*6-15)+10);const a=A[i],b=A[i+1],L=(x,y)=>x+(y-x)*e,H=(x,z)=>this.T.height(x,z);const dist=Math.hypot(a[0]-b[0],a[1]-b[1]),up=Math.sin(e*Math.PI)*Math.min(46,dist*.17);
+    const x=L(a[0],b[0]),z=L(a[1],b[1]),ya=H(a[0],a[1])+a[2],yb=H(b[0],b[1])+b[2],y=Math.max(L(ya,yb)+up,H(x,z)+1.4);const d=calm?0:1;c.position.set(x+Math.sin(t*.11)*.22*d,y+Math.sin(t*.17)*.07*d,z+Math.cos(t*.09)*.22*d);
+    const ang=(s,y)=>{const dx=s[3]-s[0],dz=s[4]-s[1],dy=H(s[3],s[4])+s[5]-y;return[Math.atan2(-dx,-dz),Math.atan2(dy,Math.hypot(dx,dz))]},A1=ang(a,ya),A2=ang(b,yb),TAU=Math.PI*2,dY=((A2[0]-A1[0]+Math.PI*3)%TAU+TAU)%TAU-Math.PI;c.up.set(0,1,0);c.rotation.set(L(A1[1],A2[1])-Math.min(.42,up*.02),A1[0]+dY*e,0,'YXZ');c.fov=L(a[6],b[6]);c.updateProjectionMatrix();c.updateMatrixWorld(true);this.post.focus(dt,L(a[7],b[7])+up*5,settings.dof?L(a[8],b[8])*(1-Math.sin(e*Math.PI)*.75):0,0)}
   // ---------------------------------------------------------------- picture
-  view(dt){const c=this.cam;time.value+=dt;this.sky.dome.position.copy(c.position);if(this._f!==c.fov){this._f=c.fov;this.shading.resize()}this.shading.update();const s=this.scatter;if(this.viewMode){const f=c.fov;c.fov=Math.max(f,24);s.update(c);c.fov=f}else s.update(c);this.T.update(c.position);this.level.props.update(c.position,this.q);this.level.updateLights(c.position);this.post.sun(SUN_DIR);this.post.set('uT',time.value%100);this.r.info.reset();this.post.render(dt)}
+  view(dt){const c=this.cam;time.value+=dt;this.sky.dome.position.copy(c.position);if(this._f!==c.fov){this._f=c.fov;this.shading.resize()}this.shading.update();const s=this.scatter;if(this.viewMode){const f=c.fov;c.fov=Math.max(f,24);s.update(c);c.fov=f}else s.update(c);this.T.update(c.position);this.level.props.update(c.position,this.q);this.level.updateLights(c.position);this.dress.update(dt,this);this.people.gear.update(this.wearers??this.soldiers.all.map(g=>g.p).concat(this.crowd.all.map(n=>n.p)),c);this.post.sun(SUN_DIR);this.post.set('uT',time.value%100);this.r.info.reset();this.post.render(dt)}
   frame(t){requestAnimationFrame(t=>this.frame(t));const raw=t-this.last;this.last=t;const dt=Math.min(.05,Math.max(.001,raw/1000));this.input.poll(dt);
     if(this.state==='play'){if(this.input.pausePressed)this.pause();else this.sim(dt)}else if(this.state==='title'){this.titleCam(dt);this.phys.step(dt);this.crowd.update(dt);this.soldiers.update(dt);this.fx.update(dt,this.cam.position,()=>0);this.audio.listener(this.cam);this.audio.set('wind',.22);this.audio.mood(dt,.2,true)}else if(this.state==='end')this.audio.mood(dt,0,true);
     if(this.state!=='pause'&&this.state!=='end'||!this.held){this.view(dt);this.held=this.state==='pause'||this.state==='end'}else if(this.state==='play')this.held=false;if(this.state==='play'||this.state==='title')this.held=false;

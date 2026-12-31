@@ -1,5 +1,6 @@
 // Animated people: recorded walk and idle clips, arms placed on the weapon by two-bone reach, and a falling body when hit.
 import * as THREE from 'three';
+import {Gear} from './gear.js';
 import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js';
 const V=()=>new THREE.Vector3(),Q=()=>new THREE.Quaternion(),t1=V(),t2=V(),t3=V(),t4=V(),t5=V(),q1=Q(),q2=Q(),q3=Q(),m1=new THREE.Matrix4();
 const FACE=/Caninus|Cheek|Eye|Masseter|Mouth|Lip|Jaw|Tongue|Nose|eyebrow/i;
@@ -33,14 +34,14 @@ export class People{
     for(const a of assets.models.anims.animations){const n=a.name.replace(/^m_/,'').replace(/_01$/,'').replace('_neutral','');const root=a.tracks.find(t=>t.name==='Bip01.position');let dz=0;if(root){const v=root.values;dz=v[v.length-1]-v[2];for(let i=0;i<v.length;i+=3){v[i]=0;v[i+2]=0}}
       const tr=a.tracks.filter(t=>!FACE.test(t.name)&&!/Finger|Toe/.test(t.name)&&(t.name.endsWith('quaternion')||t.name==='Bip01.position'));const c=new THREE.AnimationClip(n,a.duration,tr);c.speed=dz/a.duration;if(!this.clips[n])this.clips[n]=c}
     const ak=assets.models.ak.scene;ak.traverse(o=>{if(o.isMesh){if(/wood/.test(o.material.name)){o.material.color.setRGB(.30,.22,.17);o.material.roughness=.72}else{o.material.color.multiplyScalar(.8);o.material.roughness=Math.max(.5,o.material.roughness)}}});this.S.tree(ak);
-    this.guns=['ak']}
+    this.guns=['ak'];this.gear=new Gear(scene,shading)}
   gun(n='body'){const g=new THREE.Group(),a=this.A.models.ak.scene.getObjectByName(n).clone();a.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});g.add(a);g.matrixAutoUpdate=false;this.scene.add(g);return g}
   make(name){return new Person(this,name)}
   heat(on){for(const m of this.mats){m.emissive.setScalar(on?1:0);m.emissiveIntensity=on?(m.userData.heat||70):0}}
 }
 class Person{
   constructor(P,name){this.P=P;const g=this.obj=clone(P.A.models[name].scene);this.name=name;this.B={};this.lod=[];g.traverse(o=>{if(o.isBone||/^Bip01/.test(o.name))this.B[o.name]=o;if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=o.receiveShadow=true;this.lod[/L1/.test(o.name)?1:0]=o;P.S.use(o.material);o.material.envMapIntensity=.9;if(o.material.emissive)P.mats.add(o.material)}});
-    this.root=new THREE.Group();this.root.add(g);P.scene.add(this.root);this.root.updateMatrixWorld(true);this.R=new Hand(this.B,'R');this.L=new Hand(this.B,'L');this.R.curl(.35,.3);this.L.curl(.35,.3);
+    this.root=new THREE.Group();this.root.add(g);P.scene.add(this.root);this.root.updateMatrixWorld(true);P.gear.dress(this);this.R=new Hand(this.B,'R');this.L=new Hand(this.B,'L');this.R.curl(.35,.3);this.L.curl(.35,.3);
     this.mx=new THREE.AnimationMixer(g);this.act={};this.cur=null;this.pitch=0;this.twist=0;this.aim=0;this.lodI=-1;this.setLod(0);this.gun=null;this.flinch=0;this.acc=Math.random()*.03}
   setLod(i){if(i===this.lodI)return;this.lodI=i;this.lod.forEach((m,k)=>m.visible=k===i)}
   play(n,{fade=.28,rate=1,at}={}){if(this.cur!==n){const c=this.P.clips[n];if(!c)return;const a=this.act[n]??=this.mx.clipAction(c);a.reset();a.time=at??Math.random()*c.duration;a.fadeIn(fade).play();if(this.cur)this.act[this.cur].fadeOut(fade);this.cur=n}this.act[n].timeScale=rate}

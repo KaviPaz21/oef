@@ -1,6 +1,6 @@
 // Final image: ambient occlusion, bloom, light shafts, film response, grading, night and thermal sights.
 import * as THREE from 'three';
-import {EffectComposer,RenderPass,EffectPass,BloomEffect,SMAAEffect,SMAAPreset,FXAAEffect,Effect,BlendFunction,KernelSize} from 'postprocessing';
+import {EffectComposer,RenderPass,EffectPass,BloomEffect,SMAAEffect,SMAAPreset,FXAAEffect,Effect,BlendFunction,EffectAttribute} from 'postprocessing';
 import {N8AOPostPass} from 'n8ao';
 const GRADE=/* glsl */`
 uniform float uT,hurt,dark,night,therm,scope,grain,dim;uniform vec2 sunP;uniform float sunV;uniform float rays;
@@ -26,16 +26,29 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   c+=(gh(uv*resolution+fract(uT)*113.)-.5)*(.028*grain+.004);
   outputColor=vec4(c,1.);
 }`;
+// Lens blur in one pass: a disc of samples whose size follows the distance from the focus plane. Sharp things in front do not smear outwards.
+const LENS=/* glsl */`
+uniform float focus,amount,near,maxR;
+float coc(float d){float far=clamp((d-focus*1.25)/(focus*2.2+6.),0.,1.);float nr=1.-smoothstep(.16,.46,d);return max(far*amount,nr*near);}
+float dist(vec2 p){return -getViewZ(readDepth(p));}
+void mainImage(const in vec4 inputColor,const in vec2 uv,const in float depth,out vec4 outputColor){
+  float d0=-getViewZ(depth),c0=coc(d0);vec3 s=inputColor.rgb;float w=1.;float R=maxR*resolution.y;float a=fract(sin(dot(uv*resolution,vec2(12.9898,78.233)))*43758.5)*6.283;
+  if(amount+near>.004)for(int i=1;i<=TAPS;i++){float r=sqrt(float(i)/float(TAPS));a+=2.39996;vec2 q=uv+vec2(cos(a),sin(a))*r*R*texelSize*max(c0,.0);float d=dist(q),c=coc(d);float k=d>d0-.05*d0?1.:smoothstep(r*.55,r*.55+.35,c);k*=smoothstep(.0,.12,c+.02);vec3 t=texture2D(inputBuffer,q).rgb;t=min(t,vec3(9.));s+=t*k;w+=k;}
+  outputColor=vec4(s/w,inputColor.a);}`;
+class Lens extends Effect{constructor(camera,taps){super('Lens',LENS,{blendFunction:BlendFunction.SRC,attributes:EffectAttribute.CONVOLUTION|EffectAttribute.DEPTH,defines:new Map([['TAPS',String(taps)]]),uniforms:new Map(Object.entries({focus:20,amount:0,near:0,maxR:.009}).map(([k,v])=>[k,new THREE.Uniform(v)]))})}}
 class Grade extends Effect{constructor(rays,grain){super('Grade',GRADE,{blendFunction:BlendFunction.SRC,uniforms:new Map(Object.entries({uT:0,hurt:0,dark:0,night:0,therm:0,scope:0,grain:grain?1:0,dim:0,sunP:new THREE.Vector2(),sunV:0,rays:rays?1:0}).map(([k,v])=>[k,new THREE.Uniform(v)]))});this.outputColorSpace=THREE.SRGBColorSpace;this.inputColorSpace=THREE.LinearSRGBColorSpace}}
 export class Post{
   constructor(renderer,scene,camera,q){
     this.camera=camera;const c=this.composer=new EffectComposer(renderer,{frameBufferType:THREE.HalfFloatType,multisampling:0});c.addPass(new RenderPass(scene,camera));
     if(q.ao){const n=this.ao=new N8AOPostPass(scene,camera,1,1);n.configuration.aoRadius=2.2;n.configuration.distanceFalloff=1.;n.configuration.intensity=2.6;n.configuration.color=new THREE.Color(.05,.035,.025);n.configuration.halfRes=!!q.aoHalf;n.configuration.depthAwareUpsampling=true;n.setQualityMode(q.aoHalf?'Medium':'High');n.configuration.gammaCorrection=false;n.configuration.transparencyAware=false;c.addPass(n)}
     this.grade=new Grade(q.rays,q.grain);
+    if(q.dof){this.lens=new Lens(camera,q.dof);c.addPass(this.lp=new EffectPass(camera,this.lens));this.lp.enabled=false}
     if(q.bloom)c.addPass(new EffectPass(camera,new BloomEffect({intensity:.55,luminanceThreshold:1.35,luminanceSmoothing:.6,mipmapBlur:true,radius:.72})));
     c.addPass(this.gp=new EffectPass(camera,this.grade));
     c.addPass(new EffectPass(camera,q.aa==='smaa'?new SMAAEffect({preset:q.scale>1?SMAAPreset.HIGH:SMAAPreset.MEDIUM}):new FXAAEffect()));
   }
+  // focus distance in metres, strength far and near. The pass is skipped while both are nil
+  focus(dt,d,far,near=0){if(!this.lens)return;const u=this.lens.uniforms,g=(k,v,r)=>{const x=u.get(k);x.value+=(v-x.value)*(1-Math.exp(-r*dt))};const f=u.get('focus');f.value=Math.exp(Math.log(f.value)+(Math.log(Math.max(.6,d))-Math.log(f.value))*(1-Math.exp(-7*dt)));g('amount',far,9);g('near',near,9);this.lp.enabled=u.get('amount').value>.01||u.get('near').value>.01}
   set(k,v){this.grade.uniforms.get(k).value=v}
   sun(dir){const v=(this._v??=new THREE.Vector3()).copy(dir).multiplyScalar(500).add(this.camera.position).project(this.camera);const u=this.grade.uniforms;const f=this.camera.getWorldDirection(this._w??=new THREE.Vector3()).dot(dir);u.get('sunP').value.set(v.x*.5+.5,v.y*.5+.5);u.get('sunV').value=Math.max(0,(f-.35)/.65)}
   resize(w,h){this.composer.setSize(w,h)}

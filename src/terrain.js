@@ -1,9 +1,10 @@
 // Ground: 1 m height field in chunks with distance detail, blended photo-scanned surfaces, and distant mountains.
 import * as THREE from 'three';
+import {WATER,POOL,dig} from './green.js';
 export const HALF=512;
 const LAYER=/* glsl */`
 precision highp sampler2DArray;
-uniform sampler2DArray gc,gn,gr;uniform sampler2D ma,mb,nh;uniform float hi;
+uniform sampler2DArray gc,gn,gr;uniform sampler2D ma,mb,nh;uniform float hi;uniform vec4 oa[6];uniform vec4 po;
 varying vec3 vW;
 float hh2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh2(i),hh2(i+vec2(1,0)),f.x),mix(hh2(i+vec2(0,1)),hh2(i+1.),f.x),f.y);}
@@ -16,12 +17,12 @@ void add(inout vec4 C,inout vec3 N,inout vec3 R,S s,vec3 tint,float w){C+=vec4(s
 `;
 export class Terrain{
   constructor(assets,shading,scene,q){
-    const{h,hf,meta}=assets;this.h=h;this.n=meta.n;this.hf=hf;this.fn=meta.fn;this.group=new THREE.Group();scene.add(this.group);this.q=q;this.ma=assets.mapx;this.mb=assets.mbpx;
+    const{h,hf,meta}=assets;this.h=h;this.n=meta.n;dig(h,this.n);this.hf=hf;this.fn=meta.fn;this.group=new THREE.Group();scene.add(this.group);this.q=q;this.ma=assets.mapx;this.mb=assets.mbpx;
     const n=this.n,nd=new Uint16Array(n*n*4),hf16=THREE.DataUtils.toHalfFloat,ZC=x=>Math.min(n-1,Math.max(0,x));
     // half-float normals from a wide 3x3 stencil: 8-bit ones show as stripes on flat ground under a low sun
     for(let z=0;z<n;z++){const r0=ZC(z-1)*n,r1=z*n,r2=ZC(z+1)*n;for(let x=0;x<n;x++){const l=ZC(x-1),r=ZC(x+1);const nx=(h[r0+l]+2*h[r1+l]+h[r2+l]-h[r0+r]-2*h[r1+r]-h[r2+r])/8,nz=(h[r0+l]+2*h[r0+x]+h[r0+r]-h[r2+l]-2*h[r2+x]-h[r2+r])/8;const k=1/Math.sqrt(nx*nx+nz*nz+1),i=(r1+x)*4;nd[i]=hf16(nx*k*.5+.5);nd[i+1]=hf16(nz*k*.5+.5);nd[i+2]=hf16(k);nd[i+3]=15360}}
     const nt=this.nt=new THREE.DataTexture(nd,n,n,THREE.RGBAFormat,THREE.HalfFloatType);nt.magFilter=THREE.LinearFilter;nt.minFilter=THREE.LinearMipmapLinearFilter;nt.generateMipmaps=true;nt.anisotropy=8;nt.needsUpdate=true;
-    const U={gc:{value:assets.ground_c},gn:{value:assets.ground_n},gr:{value:assets.ground_r},ma:{value:assets.ma},mb:{value:assets.mb},nh:{value:nt},fnm:{value:assets.fn},fa:{value:assets.fa},hi:{value:q.groundHi}};this.U=U;
+    const U={gc:{value:assets.ground_c},gn:{value:assets.ground_n},gr:{value:assets.ground_r},ma:{value:assets.ma},mb:{value:assets.mb},nh:{value:nt},fnm:{value:assets.fn},fa:{value:assets.fa},hi:{value:q.groundHi},oa:{value:WATER.map(w=>new THREE.Vector4(...w))},po:{value:new THREE.Vector4(POOL.x,POOL.z,POOL.r,POOL.y)}};this.U=U;
     const mk=far=>{const m=new THREE.MeshStandardMaterial({roughness:1,metalness:0});m.userData.key='terrain'+far+q.groundHi;
       m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
         s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
@@ -95,6 +96,9 @@ ${BLEND}
 float mac=mix(.80,1.16,n2)*mix(.92,1.07,n1);vec3 tint=mix(vec3(1.05,.99,.93),vec3(.94,1.,1.04),fb(P*.009+4.));
 C.rgb*=mac*tint;C.rgb*=mix(1.,.80,B.b*.45*(1.-A.r));
 float lum=dot(C.rgb,vec3(.3,.59,.11));C.rgb=mix(vec3(lum),C.rgb,.82)*1.75;
+float gw=0.;for(int i=0;i<6;i++){float d=length(P-oa[i].xy)/oa[i].z;gw=max(gw,oa[i].w*(1.-d*d));}
+if(gw>0.){float gk=smoothstep(.12,.62,gw+(n1-.5)*.7+(n3-.5)*.18)*(1.-wRoad*.5);C.rgb=mix(C.rgb,vec3(.150,.170,.062)*(.55+.9*lum*1.75)*(.75+.5*n3),gk*.72);}
+float pd=length(P-po.xy)-po.z;float mud=1.-smoothstep(.1,2.4,pd+(n1-.5)*1.4);C.rgb*=mix(1.,.42,mud);R.g=mix(R.g,.45,mud*.8);
 diffuseColor.rgb=C.rgb;vec3 tR=R;float nk=mix(1.25,.55,clamp(dist/120.,0.,1.))*mix(.55,1.,hi);
 vec3 ax=normalize(cross(vec3(0.,0.,1.),gN)+vec3(1e-4,0.,0.)),az=normalize(cross(ax,gN));
 vec3 tN=normalize(gN+(ax*N.x+az*N.y)*nk);float tV=smoothstep(.12,.88,B.r);if(dist<60.)tV=mix(1.,tV,smoothstep(30.,60.,dist));float tA=mix(1.,B.g,.85)*mix(.6,1.,R.r);

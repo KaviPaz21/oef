@@ -25,6 +25,8 @@ npm run build    # makes dist/, which any static host can serve
 | `src/player.js`, `src/viewmodel.js`, `src/jeep.js` | Movement, arms and weapons, the truck |
 | `src/terrain.js`, `src/scatter.js`, `src/level.js`, `src/kit.js` | Ground, plants and rocks, buildings |
 | `src/shading.js`, `src/sky.js`, `src/post.js`, `src/fx.js` | Light, haze, sky, final image, effects |
+| `src/proc.js`, `src/green.js`, `src/dress.js`, `src/gear.js` | Textures, plants, set dressing and people's equipment made by code |
+| `src/guide.js`, `src/ui.js` | Way marker, key lessons and key page, menus and the scroll journey |
 | `tools/` | Scripts that prepared the terrain, textures and models |
 
 See [LICENSES.md](LICENSES.md) for the sources of all models, textures and sounds.
