@@ -1,12 +1,13 @@
 // Building kit: walls with openings, floors, roofs and trims, joined per surface, with worn edges and dust.
 import * as THREE from 'three';
+import {shadowRange} from './scatter.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const hash=(x,y,z)=>{const s=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return s-Math.floor(s)};
 const noise=(x,y,z)=>{const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z),f=t=>t*t*(3-2*t),u=f(x-i),v=f(y-j),w=f(z-k),L=(a,b,t)=>a+(b-a)*t;return L(L(L(hash(i,j,k),hash(i+1,j,k),u),L(hash(i,j+1,k),hash(i+1,j+1,k),u),v),L(L(hash(i,j,k+1),hash(i+1,j,k+1),u),L(hash(i,j+1,k+1),hash(i+1,j+1,k+1),u),v),w)};
 // surface: texture set, metres per tile, tint, wobble (m), metal, roughness multiplier
 export const MATS={
   mud:{t:'clay_plaster',s:2.6,c:[2.75,2.5,2.35],w:.05,n:1.1},
-  plaster:{t:'rough_plaster_broken',s:2.8,c:[1.25,1.2,1.12],w:.015,n:1.2},
+  plaster:{t:'rough_plaster_broken',s:2.8,c:[1.2,1.28,1.38],w:.015,n:1.2},
   wash:{t:'patterned_clay_plaster',s:2.4,c:[1.25,1.14,1.0],w:.012,n:1},
   brick:{t:'damaged_plaster',s:2.6,c:[1.1,1.02,.92],w:.012,n:1.2},
   concrete:{t:'concrete_wall_008',s:2.6,c:[1.05,.98,.86],w:0,n:1},
@@ -79,7 +80,7 @@ export class Props{
     if(solid){const c=s.bb.getCenter(new THREE.Vector3()),z2=s.bb.getSize(new THREE.Vector3()).multiplyScalar(scale*shrink);c.applyMatrix4(m);const q=new THREE.Quaternion().setFromRotationMatrix(m);if(z2.y>.12)this.phys.ramp(c.x,c.y,c.z,z2.x,z2.y,z2.z,q,surface||'metal')}
     return{m,bb:s.bb,y:yy,top:yy+s.bb.max.y*scale}}
   inMat(src){this.im??=new Map();if(this.im.has(src))return this.im.get(src);const m=src.clone();m.envMap=this.env;m.envMapIntensity=.7;this.shading.use(m);this.im.set(src,m);return m}
-  finish(){for(const s of this.s.values())s.im=s.L.map(l=>l.map(p=>{const im=new THREE.InstancedMesh(p.geo,p.mat,s.items.length);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;im.count=0;im.matrixAutoUpdate=false;this.scene.add(im);return im}))}
+  finish(q){for(const s of this.s.values())s.im=s.L.map(l=>l.map(p=>{const im=new THREE.InstancedMesh(p.geo,p.mat,s.items.length);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;im.count=0;im.matrixAutoUpdate=false;this.scene.add(im);return im}));for(const s of this.s.values()){const z=Math.max(1,s.bb.max.y-s.bb.min.y),k=q.lod;s.im.forEach((l,i)=>l.forEach(im=>shadowRange(im,this.shading.csm,i===0?0:(i===1?16:60)*k*z,i===s.im.length-1?1e9:(i===0?16:60)*k*z,8)))}}
   update(cam,q,force){if(!force&&cam.distanceToSquared(this.v)<4)return;this.v.copy(cam);const d1=16*q.lod,d2=60*q.lod;
     for(const s of this.s.values()){const n=s.L.map(()=>0),size=s.bb.max.y-s.bb.min.y,far=Math.max(70,size*170);for(const m of s.items){const e=m.elements,d=Math.hypot(e[12]-cam.x,e[13]-cam.y,e[14]-cam.z);if(d>far)continue;let l=d<d1*Math.max(1,size)?0:d<d2*Math.max(1,size)?1:2;l=Math.min(l,s.L.length-1);for(const im of s.im[l])im.setMatrixAt(n[l],m);n[l]++}
       s.im.forEach((a,l)=>{for(const im of a){im.count=n[l];im.visible=n[l]>0;im.instanceMatrix.needsUpdate=true}})}}

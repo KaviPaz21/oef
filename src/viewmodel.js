@@ -15,7 +15,7 @@ export class ViewModel{
     const add=(geo,mat)=>{mat=mat.clone();mat.envMapIntensity=1.5;S.use(mat);const m=new THREE.Mesh(geo,mat);m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false;m.frustumCulled=false;m.receiveShadow=true;m.visible=false;scene.add(m);this.meshes.push(m);return m};
     const get=(model,node)=>{const o=[];const r=A.models[model].scene.getObjectByName(node);r.traverse(x=>{if(x.isMesh)o.push({g:bake(x),m:x.material})});return o};
     { // carbine: the rear sight plate goes, a soft ring stands in for the out-of-focus aperture
-      const parts=[];for(const n of['body','bolt','mag'])for(const p of get('carbine',n)){let g=p.g;if(n==='body'){const a=g.attributes.position,i=g.index.array,o=[];for(let k=0;k<i.length;k+=3){let c=0;for(let j=0;j<3;j++){const v=i[k+j];if(a.getZ(v)>.028&&a.getZ(v)<.095&&a.getY(v)>.0575&&Math.abs(a.getX(v))<.0125)c++}if(c<3)o.push(i[k],i[k+1],i[k+2])}g.setIndex(o)}const m=add(g,p.m);m.material.color.multiplyScalar(1.7);parts.push({m,n})}
+      const parts=[];for(const n of['body','bolt','mag'])for(const p of get('carbine',n)){let g=p.g;if(n==='body'){const a=g.attributes.position,i=g.index.array,o=[];for(let k=0;k<i.length;k+=3){let c=0,z=0,y=-1,q=0;for(let j=0;j<3;j++){const v=i[k+j];z+=a.getZ(v)/3;y=Math.max(y,a.getY(v));q=Math.max(q,Math.abs(a.getX(v)))}if(!(z>.02&&z<.105&&y>.0545&&q<.0165))o.push(i[k],i[k+1],i[k+2])}g.setIndex(o)}const m=add(g,p.m);m.material.color.multiplyScalar(1.7);parts.push({m,n})}
       const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),gr=x.createRadialGradient(64,64,22,64,64,62);gr.addColorStop(0,'rgba(8,8,9,0)');gr.addColorStop(.35,'rgba(8,8,9,.72)');gr.addColorStop(.6,'rgba(8,8,9,.66)');gr.addColorStop(1,'rgba(8,8,9,0)');x.fillStyle=gr;x.fillRect(0,0,128,128);
       const ring=new THREE.Mesh(new THREE.PlaneGeometry(.036,.036).translate(0,.0776,.066),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,fog:false}));ring.matrixAutoUpdate=ring.matrixWorldAutoUpdate=false;ring.frustumCulled=false;ring.visible=false;ring.renderOrder=8;scene.add(ring);this.ring=ring;this.guns.carbine=parts}
     {const parts=[];const R=new THREE.Matrix4().makeRotationY(Math.PI/2);for(const n of['pistol_body_L0','pistol_slide_L0','pistol_mag_L0'])for(const p of get('pistol',n)){if(n.includes('mag'))p.g.translate(.100,-.146,0);p.g.applyMatrix4(R);const m=add(p.g,p.m);m.material.color.multiplyScalar(1.5);parts.push({m,n:n.includes('mag')?'mag':n.includes('slide')?'bolt':'body'})}
@@ -33,6 +33,10 @@ export class ViewModel{
   startReload(T,empty){this.reload={t:0,T,empty,c:0}}
   strike(){this.jab=1}
   get busy(){return!!this.reload||this.jab>.2||this.next}
+  // both hands on the steering wheel, seen from the driver's seat
+  drive(cam,jeep){this.hide();const W=new THREE.Matrix4().copy(cam.matrixWorld).invert().multiply(jeep.obj.matrixWorld);for(const[bn,q]of this.q0)bn.quaternion.copy(q);const B=W.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(-.37,-.115,.13));B.decompose(this.body.position,this.body.quaternion,V());this.body.updateMatrixWorld(true);
+    jeep.wheel.updateMatrix();const M=W.multiply(jeep.wheel.matrix).multiply(new THREE.Matrix4().makeRotationZ(Math.max(-.7,Math.min(.7,jeep.steer*2))));const dn=V(0,-1,0).applyQuaternion(cam.quaternion.clone().invert());const side=s=>dn.clone().add(V(s*.8,0,.1).applyQuaternion(this.body.quaternion).multiply(V(-1,1,-1)));
+    hold(this.R,{p:[.188,.055,0],f:[-.05,.12,-1],n:[-1,0,.1],c:1.35,i:1.2},M,side(1));hold(this.L,{p:[-.188,.055,0],f:[.05,.12,-1],n:[1,0,.1],c:1.35,i:1.2},M,side(-1));this.space.copy(cam.matrixWorld);this.arms.visible=true;this.arms.matrixWorld.multiplyMatrices(this.space,this.srcW)}
   // cam: the finished camera for this frame
   update(dt,cam,st){
     this.t+=dt;if(!this.id||st.hide){this.hide();return}
@@ -52,7 +56,7 @@ export class ViewModel{
       const s=this.G.audio;const cue=(k,at,f)=>{if(u>at&&!(r.c&k)){r.c|=k;f()}};cue(1,.20,()=>s.play('reload1',{vol:.42}));cue(2,.56,()=>s.play('click',{vol:.5,rate:.8}));if(r.empty)cue(4,.76,()=>s.play('reload2',{vol:.42}));if(u>=1)this.reload=null}
     const M=new THREE.Matrix4().compose(pos,new THREE.Quaternion().setFromEuler(new THREE.Euler(rot.x,rot.y,rot.z,'YXZ')),V(1,1,1));this.M=M;
     // arms, solved in camera space
-    for(const[bn,q]of this.q0)bn.quaternion.copy(q);this.body.position.set(pos.x*.25,-1.655-this.run*.04+pos.y*.12+a*.02,.055-a*.02);this.body.updateMatrixWorld(true);
+    for(const[bn,q]of this.q0)bn.quaternion.copy(q);this.body.quaternion.set(0,1,0,0);this.body.position.set(pos.x*.25,-1.655-this.run*.04+pos.y*.12+a*.02,.055-a*.02);this.body.updateMatrixWorld(true);
     hold(this.R,GRIPS[this.id].R,M,V(.75,-1,.25),{pull:st.trigger?1:0});hold(this.L,left,M,V(-.62,-1,.12));
     // own field of view: squeeze sideways and up so the weapon keeps its shape while the world zooms
     const vf=lerp(P.fov,P.afov,a)*Math.PI/360,k=Math.tan(cam.fov*Math.PI/360)/Math.tan(vf);this.space.makeScale(k,k,1).premultiply(cam.matrixWorld);this.k=k;

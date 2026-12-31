@@ -35,7 +35,7 @@ class Game{
     this.shading=new Shading(scene,cam,q);const A=this.assets=new Assets(r,q);await A.load(p=>this.ui.load(p*.86));this.ui.load(.88,'Laying out the ground');await tick();
     const T=this.T=new Terrain(A,this.shading,scene,q);const sky=this.sky=makeSky(scene,r,A);this.env=sky.env;this.scatter=new Scatter(scene,A,this.shading,T,q,keepOut);this.ui.load(.92);await tick();
     const phys=this.phys=await Physics.create();phys.ground(T);for(const s of this.scatter.solids){if(s.kind==='tree'){phys.box(s.x,T.height(s.x,s.z)+1.2,s.z,.42*s.sc,2.6,.42*s.sc,0,'wood')}else phys.mesh(s.geo,s.m,'stone')}
-    this.level=buildLevel({assets:A,shading:this.shading,env:sky.env,phys,scene,terrain:T});this.ui.load(.95,'Placing people');await tick();
+    this.level=buildLevel({assets:A,shading:this.shading,env:sky.env,phys,scene,terrain:T,q});this.ui.load(.95,'Placing people');await tick();
     this.post=new Post(r,scene,cam,q);this.fx=new FX(scene,this.shading);this.people=new People(A,this.shading,scene);this.player=new Player(this);this.vm=new ViewModel(this);this.jeep=new Jeep(this,this.level.jeep);this.soldiers=new Soldiers(this);this.crowd=new Crowd(this);this.mission=new Mission(this);this.mission.start(null);this.mission.queue=[];
     this.input.onUnlock=()=>{if(this.state==='play'&&!Q.has('test'))this.pause()};addEventListener('resize',()=>this.resize());document.addEventListener('visibilitychange',()=>{if(document.hidden&&this.state==='play')this.pause()});this.resize();this.applySettings();
     this.ui.load(.98,'Warming up');await tick();this.titleCam(0);this.view(.016);await tick();this.view(.016);await snd;this.ui.load(1);
@@ -45,8 +45,8 @@ class Game{
   resize(){const w=innerWidth,h=innerHeight;this.cam.aspect=w/h;this.cam.updateProjectionMatrix();const s=this.q.scale*Math.min(1.35,Math.max(1,devicePixelRatio))*this.res;this.r.setPixelRatio(1);const W=Math.max(320,Math.round(w*s)),H=Math.max(180,Math.round(h*s));this.r.setSize(W,H,false);this.post.resize(W,H);this.shading.resize()}
   // ---------------------------------------------------------------- flow
   begin(save){this.audio.start();this.ui.close();this.ui.fade('full');this.mission.start(save);this.state='play';this.input.enabled=true;this.input.clear();this.input.lock();this.ui.show(true);this.ui.tasks(false);this.ui.map(false);if(!save)this.mission.checkpoint();setTimeout(()=>this.ui.fade(''),350)}
-  pause(){if(this.state!=='play')return;this.state='pause';this.input.enabled=false;this.input.unlock();this.input.clear();this.ui.map(false);this.ui.tasks(false);this.ui.pause();this.audio.set('engine',0)}
-  resume(){this.ui.close();this.state='play';this.input.enabled=true;this.input.clear();this.input.lock();this.last=performance.now()}
+  pause(){if(this.state!=='play')return;this.state='pause';this.input.enabled=false;this.input.unlock();this.input.clear();this.ui.map(false);this.ui.tasks(false);this.tk=this.mp=false;this.ui.show(false);this.ui.pause();this.audio.set('engine',0)}
+  resume(){this.ui.close();this.ui.show(true);this.state='play';this.input.enabled=true;this.input.clear();this.input.lock();this.last=performance.now()}
   retry(){const s=loadSave()||this.mission.last;const n=(this.mission.stats.retries||0);this.begin(s||null);this.mission.stats.retries=n}
   toTitle(keep){this.state='title';this.input.enabled=false;this.input.unlock();this.ui.show(false);this.ui.fade('');this.setView(null);this.vm.hide();this.mission.start(null);this.mission.queue=[];this.mission.o.o.length;this.audio.set('engine',0);this.titleT=0;if(!keep)this.ui.title()}
   ended(kind,t,h){this.input.enabled=false;const wait=kind==='won'?6200:t==='Mathew was killed'?2100:3200;if(kind!=='won')this.ui.fade('on');const m=this.mission;setTimeout(()=>{if(this.mission.over!==(kind==='won'?'won':'fail')||m.over==null)return;this.state='end';this.input.unlock();this.ui.fade('on');this.ui.show(false);this.audio.set('engine',0);kind==='won'?this.ui.won(this.mission.summary()):this.ui.dead(t,h)},wait)}
@@ -57,6 +57,8 @@ class Game{
   setNight(on){this.nv=on;this.post.set('night',on?1:0);this.r&&(this.exposure=1)}
   setCar(on,user){if(!!this.inCar===!!on){return}this.inCar=on;const P=this.player;P.col.setEnabled(!on);this.jeep.cab.visible=true;if(on){this.setView(null);this.jeep.enter();P.setStance('stand')}else if(user)this.jeep.leave();else{this.jeep.on=false;this.audio.set('engine',0)}}
   takedown(){if(this.inCar)return null;const P=this.player,f=P.f;for(const g of this.soldiers.all){if(g.dead||g.state>=ST.ALERTED)continue;const dx=g.pos.x-P.pos.x,dz=g.pos.z-P.pos.z,l=Math.hypot(dx,dz);if(l>1.75||Math.abs(g.pos.y-P.pos.y)>1)continue;if((dx*f.x+dz*f.z)/l<.6)continue;const gx=Math.sin(g.yaw),gz=Math.cos(g.yaw);if((dx*gx+dz*gz)/l>.05)return g}return null}
+  // worth drawing? people behind you are skipped unless their shadow could still show
+  shown(p,d){if(d<26)return true;if(d>260)return false;const e=this.cam.matrixWorld.elements,c=this.cam.position;return(-e[8]*(p.x-c.x)-e[9]*(p.y-c.y)-e[10]*(p.z-c.z))/d>.45}
   // ---------------------------------------------------------------- shooting
   fire(){const w=this.weapon,d=w.d,P=this.player,c=this.cam,k=this.vm.adsK||0;const st=P.stance==='prone'?.55:P.stance==='crouch'?.8:1;const sp=(d.spread*(1-k)+d.aimSpread*k)*(1+Math.min(1,P.speed/3)*(k>.5?2.2:.7)+w.heat*(k>.5?.35:.14)+(P.ground?0:2))*st*DEG;const r=Math.sqrt(Math.random())*sp,a=Math.random()*6.283;const dir=V(Math.cos(a)*Math.tan(r),Math.sin(a)*Math.tan(r),-1).normalize().applyQuaternion(c.quaternion);
     this.mission.stats.shots++;this.bullet(c.position.clone(),dir,w);this.vm.shot(d,k>.5);const kk=d.kick*st*DEG,rise=1+Math.min(3,w.heat)*.12;P.pitch=Math.min(1.5,P.pitch+kk*.62*rise);P.yaw+=(Math.random()-.5)*d.side*2*DEG*st*rise;P.kick.y+=kk*.55;P.shake=Math.max(P.shake,.16);
@@ -98,6 +100,7 @@ class Game{
     if(this.inCar)this.jeep.camera(this.cam,dt,[lx,ly]);else{P.camera(this.cam,dt,{ads});if(this.dieT)this.cam.rotateZ(Math.min(.9,this.dieT*1.5)*(1-Math.exp(-this.dieT*3)))}
     if(w&&!this.inCar&&!this.viewMode){const f=this.cam.getWorldDirection(V()),r=this.phys.ray(this.cam.position,f,.85);this.near=!!r&&r.t<(w.id==='carbine'?.62:.42)}
     vm.update(dt,this.cam,{hide:this.inCar||!!this.viewMode||P.hp.dead||M.over==='won',aim:I.aiming&&live,aimTime:w?.d.aimTime,sprint:P.sprint&&P.speed>3.5,near:this.near,lx,ly,bob:P.bob,speed:P.ground?P.speed:0,stamina:P.stamina,land:P.landK,lean:P.lean,trigger:I.firing,empty:w&&w.ammo===0&&!w.reloading});
+    if(this.inCar&&!this.jeep.out)vm.drive(this.cam,this.jeep);
     this.fx.update(dt,this.cam.position,(x,y,z)=>{const r=this.phys.ray({x,y,z},{x:0,y:-1,z:0},4);return r?y-r.t:this.T.height(x,z)},p=>this.audio.play('click',{at:p,vol:.10,rate:2.6,ref:1}));
     this.hudUpdate(dt);this.sound(dt)}
   doReload(){const w=this.weapon;const T=w.reload();if(T){this.vm.startReload(T,w.ammo===0);this.ui.ammo(T+1)}}

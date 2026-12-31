@@ -24,7 +24,7 @@ export class Hand{
 }
 export const GRIPS={ // in weapon space: grip centre, finger direction, palm direction
   ak:{R:{p:[.0,-.015,.158],f:[0,-.35,-1],n:[-1,0,0],c:1.15,i:.75},L:{p:[.004,.03,-.15],f:[1,.12,-.42],n:[-.05,1,.05],c:1.1}},
-  carbine:{R:{p:[0,-.062,.104],f:[0,-.35,-1],n:[-1,0,0],c:1.15,i:.75},L:{p:[.004,.0,-.215],f:[1,.12,-.42],n:[-.05,1,.05],c:1.15}},
+  carbine:{R:{p:[0,-.062,.104],f:[0,-.35,-1],n:[-1,0,0],c:1.15,i:.75},L:{p:[.004,.0,-.215],f:[1,.12,-.42],n:[-.05,1,.05],c:1.45}},
   pistol:{R:{p:[.004,.012,.004],f:[0,-.22,-1],n:[-1,0,0],c:1.25,i:.7},L:{p:[-.016,-.006,-.006],f:[.45,-.35,-1],n:[1,.05,.25],c:1.05}},
 };
 export function hold(hand,g,M,pole,{pull=0,curl}={}){const wq=q3.setFromRotationMatrix(m1.extractRotation(M)).clone();const f=V().fromArray(g.f).normalize().applyQuaternion(wq),n=V().fromArray(g.n).normalize().applyQuaternion(wq);const p=V().fromArray(g.p).applyMatrix4(M);n.addScaledVector(f,-n.dot(f)).normalize();p.addScaledVector(f,-.085).addScaledVector(n,-.028);const q=hand.basis(f,n,Q()).multiply(hand.off);hand.reach(p,q,pole);hand.curl(curl??g.c,.55,(g.i??g.c)+pull*.35)}
@@ -34,7 +34,7 @@ export class People{
       const tr=a.tracks.filter(t=>!FACE.test(t.name)&&!/Finger|Toe/.test(t.name)&&(t.name.endsWith('quaternion')||t.name==='Bip01.position'));const c=new THREE.AnimationClip(n,a.duration,tr);c.speed=dz/a.duration;if(!this.clips[n])this.clips[n]=c}
     const ak=assets.models.ak.scene;ak.traverse(o=>{if(o.isMesh){if(/wood/.test(o.material.name)){o.material.color.setRGB(.30,.22,.17);o.material.roughness=.72}else{o.material.color.multiplyScalar(.8);o.material.roughness=Math.max(.5,o.material.roughness)}}});this.S.tree(ak);
     this.guns=['ak']}
-  gun(){const g=new THREE.Group(),a=this.A.models.ak.scene.getObjectByName('body').clone();a.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});g.add(a);g.matrixAutoUpdate=false;this.scene.add(g);return g}
+  gun(n='body'){const g=new THREE.Group(),a=this.A.models.ak.scene.getObjectByName(n).clone();a.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});g.add(a);g.matrixAutoUpdate=false;this.scene.add(g);return g}
   make(name){return new Person(this,name)}
   heat(on){for(const m of this.mats){m.emissive.setScalar(on?1:0);m.emissiveIntensity=on?(m.userData.heat||70):0}}
 }
@@ -46,8 +46,8 @@ class Person{
   play(n,{fade=.28,rate=1,at}={}){if(this.cur!==n){const c=this.P.clips[n];if(!c)return;const a=this.act[n]??=this.mx.clipAction(c);a.reset();a.time=at??Math.random()*c.duration;a.fadeIn(fade).play();if(this.cur)this.act[this.cur].fadeOut(fade);this.cur=n}this.act[n].timeScale=rate}
   // move speed in m/s picks the clip; the clip rate follows so feet stay planted
   locomote(v,crouch){if(v<.15)return this.play(crouch?'crouch_idle':this.idle||'idle_breathe');const n=v<1.0?'walk_stroll':v<1.75?'walk':v<2.7?'run_slow':v<4?'run':'run_fast';this.play(n,{rate:v/this.P.clips[n].speed})}
-  arm(kind='ak'){this.gun=this.P.gun();this.kind=kind;this.M=new THREE.Matrix4();return this}
-  update(dt,dist){
+  arm(kind='ak'){this.gun=this.P.gun();this.gunL=this.P.gun('low');this.gunL.visible=false;this.kind=kind;this.M=new THREE.Matrix4();return this}
+  update(dt,dist,seen=true){this.root.visible=seen;if(this.gun){const l=dist>9;this.gun.visible=seen&&!l;this.gunL.visible=seen&&l;if(l)this.gunL.matrix.copy(this.gun.matrix),this.gunL.matrixWorldNeedsUpdate=true}
     if(this.doll){this.doll.step(dt);return}
     this.setLod(dist<11?0:1);this.acc+=dt;const every=dist<35?0:dist<90?.045:.12;if(this.acc<every)return;const d=this.acc;this.acc=0;
     this.mx.update(d);this.flinch=Math.max(0,this.flinch-d*3);const b=this.B;
@@ -61,18 +61,18 @@ class Person{
       const S=pos(b.Bip01_R_UpperArm,V()),C=pos(b.Bip01_Spine2,V());const a=this.aim,ya=yaw+this.twist*a+(1-a)*.75,pi=this.pitch*a+(1-a)*(-.5);
       const dir=V().set(Math.sin(ya)*Math.cos(pi),Math.sin(pi),Math.cos(ya)*Math.cos(pi));const side=V().set(-Math.cos(ya),0,Math.sin(ya)); // to the person's right
       const O=S.clone().lerp(C,.42);const p=O.addScaledVector(dir,THREE.MathUtils.lerp(.27,.40,a)).addScaledVector(side,THREE.MathUtils.lerp(.05,.0,a));p.y+=THREE.MathUtils.lerp(-.13,.04,a)-this.flinch*.05;if(this.kick>0){p.addScaledVector(dir,-this.kick*.03);this.kick=Math.max(0,this.kick-d*9)}
-      this.M.lookAt(V(),dir,t3.set(0,1,0));this.M.setPosition(p);this.gun.matrix.copy(this.M);this.gun.matrixWorldNeedsUpdate=true;this.gun.visible=this.root.visible;
+      this.M.lookAt(V(),dir,t3.set(0,1,0));this.M.setPosition(p);this.gun.matrix.copy(this.M);this.gun.matrixWorldNeedsUpdate=true;
       const G=GRIPS[this.kind];const down=V().set(0,-1,0);if(dist<70){hold(this.R,G.R,this.M,down.clone().addScaledVector(side,.75));if(this.reloadT>0){const k=Math.sin(Math.min(1,this.reloadT)*Math.PI);const mg={...G.L,p:[-.04*k,.02-.16*k,-.02+.1*k]};hold(this.L,mg,this.M,down.clone().addScaledVector(side,-.6));this.reloadT-=d/2.6}else hold(this.L,G.L,this.M,down.clone().addScaledVector(side,-.6))}
       this.muzzle=(this.muzzle||V()).set(0,.092,-.45).applyMatrix4(this.M)}
     else if(this.look){turnWorld(b.Bip01_Head,q3.setFromAxisAngle(t2.set(0,1,0),this.look*.7).clone());turnWorld(b.Bip01_Spine2,q3.setFromAxisAngle(t2.set(0,1,0),this.look*.3).clone())}
   }
-  eye(v){return pos(this.B.Bip01_Head,v)}
+  eye(v){return this.root.visible||this.live?pos(this.B.Bip01_Head,v):v.copy(this.root.position).setY(this.root.position.y+1.6)}
   zones(){const b=this.B;return[['head',pos(b.Bip01_Head,V()).add(t1.set(0,.09,0)),.135],['torso',pos(b.Bip01_Spine2,V()).add(t1.set(0,.05,0)),.215],['torso',pos(b.Bip01_Spine1,V()),.2],['torso',pos(b.Bip01_Pelvis,V()),.19],
     ...['L','R'].flatMap(s=>[['limb',pos(b[`Bip01_${s}_Forearm`],V()),.085],['limb',pos(b[`Bip01_${s}_Calf`],V()),.105],['limb',pos(b[`Bip01_${s}_Thigh`],V()).lerp(pos(b[`Bip01_${s}_Calf`],V()),.5),.12],['limb',pos(b[`Bip01_${s}_Calf`],V()).lerp(pos(b[`Bip01_${s}_Foot`],V()),.6),.09]])]}
   // nearest struck body part along a ray, or null
   rayHit(o,d,max){const c=t2.copy(this.root.position);c.y+=.9;const k=t3.subVectors(c,o),pr=k.dot(d);if(pr<-1.2||k.lengthSq()-pr*pr>1.9)return null;let best=null;for(const[z,p,r]of this.zones()){k.subVectors(p,o);const b=k.dot(d);if(b<0)continue;const h=k.lengthSq()-b*b;if(h>r*r)continue;const t=b-Math.sqrt(r*r-h);if(t<max&&(!best||t<best.t||z==='head'&&t<best.t+.2))best={t,zone:z}}return best}
   fall(impulse,phys,ground){this.mx.stopAllAction;this.setLod(this.lodI);this.doll=new Doll(this,impulse,phys,ground);if(this.gun)this.gunFall={v:V().copy(impulse).multiplyScalar(.15).setY(1),w:Math.random()*3-1.5}}
-  dispose(){this.P.scene.remove(this.root);if(this.gun)this.P.scene.remove(this.gun)}
+  dispose(){this.P.scene.remove(this.root);if(this.gun)this.P.scene.remove(this.gun,this.gunL)}
 }
 // Loose body: joints as linked points that fall, collide with the ground and pull the bones along
 const J=['Pelvis','Spine2','Head','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm','L_Hand','R_Hand','L_Thigh','R_Thigh','L_Calf','R_Calf','L_Foot','R_Foot'];

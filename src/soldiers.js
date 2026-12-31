@@ -13,14 +13,14 @@ export class Guard{
     let v=0;const H=P.eye;for(const[y,k]of[[H,.45],[H*.62,.35],[H*.25,.2]]){c.set(P.pos.x,P.pos.y+y,P.pos.z);if(G.phys.clear(e,c))v+=k}if(v<=0)return{visible:0};if(G.inCar)return{visible:1,dist,light:1,stance:1,speed:1,focus:1};
     const veg=G.T.mask(1,2,P.pos.x,P.pos.z);let st=P.hidden;if(P.stance!=='stand')st*=1-Math.min(.75,veg*1.2)*(P.stance==='prone'?1:.6);
     return{visible:v,dist,light:G.lightAt(P.pos),stance:hot?Math.max(.55,st):st,speed:Math.min(1,P.speed/5.6),focus:ang<.45?1:ang<.85?.62:.32}}
-  update(dt){const p=this.p,G=this.G,P=G.player;const camD=this.pos.distanceTo(G.cam.position);if(this.dead){p.update(dt,camD);return}
+  update(dt){const p=this.p,G=this.G,P=G.player;const camD=this.pos.distanceTo(G.cam.position);if(this.dead){p.update(dt,camD,G.shown(p.doll.x[0],camD));return}
     this.talk-=dt;this.hp.tick(dt);this.sup=Math.max(0,this.sup-dt*.55);this.think-=dt;
     if(this.think<=0){const k=.12;this.think=k+Math.random()*.03;const s=this.sight();this.s=s;const was=this.state;this.det.d=diff().detect*(G.quiet?0:1);this.det.tick(k*1.12,s);if(s.visible>0&&this.state>=S.ALERTED||this.state===S.COMBAT&&s.visible>0){this.last.copy(P.pos);this.lastT=0;this.see+=k}else{this.see=0;this.lastT+=k}if(s.visible>0&&this.state<S.ALERTED&&this.det.meter>.2)this.last.copy(P.pos);
       if(this.state!==was)this.changed(was);if(this.state<S.ALERTED)G.soldiers.bodies(this)}
     this.act(dt);this.move(dt);
     const aim=this.state>=S.ALERTED?1:0;p.aim+=((aim&&this.v<3.3?1:0)-p.aim)*(1-Math.exp(-6*dt));if(this.reloading>0)p.aim=Math.min(p.aim,.45);
     p.eye(a);if(aim){b.copy(this.last);b.y+=this.lastT<1?P.eye*.75:1.1;const dy=b.y-a.y+.1,h=Math.hypot(b.x-a.x,b.z-a.z);p.pitch+=(Math.atan2(dy,h)-p.pitch)*(1-Math.exp(-8*dt));const w=((Math.atan2(b.x-a.x,b.z-a.z)-this.yaw+Math.PI*3)%TAU)-Math.PI;p.twist+=(Math.max(-1.1,Math.min(1.1,w))-p.twist)*(1-Math.exp(-7*dt));p.look=0}else{p.pitch*=.9;p.twist*=.9;const lk=this.lookYaw??0;p.look=(p.look||0)+(lk-(p.look||0))*(1-Math.exp(-3*dt))}
-    p.root.rotation.y=this.yaw;p.vel=(p.vel||V()).set(Math.sin(this.mv||0)*this.v,0,Math.cos(this.mv||0)*this.v);p.root.visible=camD<260;if(p.gun)p.gun.visible=p.root.visible;if(p.root.visible){p.locomote(this.v,this.crouch&&this.v<.3);p.update(dt,G.zoomed?Math.min(camD,20):camD)}}
+    p.root.rotation.y=this.yaw;p.vel=(p.vel||V()).set(Math.sin(this.mv||0)*this.v,0,Math.cos(this.mv||0)*this.v);const vis=G.shown(this.pos,camD);p.live=vis||this.state>=S.ALERTED;p.root.visible=vis;if(p.live){p.locomote(this.v,this.crouch&&this.v<.3);p.update(dt,G.zoomed?Math.min(camD,20):camD,vis)}else if(p.gun)p.gun.visible=p.gunL.visible=false}
   changed(was){const G=this.G,s=this.state;if(s===S.SUSPICIOUS&&was<s){this.path=null;this.v=0;this.say(['grunt3'],.18,1.15)}
     if(s===S.INVESTIGATING){this.say(['grunt5'],.3);this.go(this.last.x,this.last.z,1.35)}
     if(s>=S.ALERTED&&was<S.ALERTED){this.path=null;this.say(['grunt4','grunt6'],.7);this.reported=false;this.repT=rnd(1.1,1.9);this.react=rnd(.35,.75)*diff().react;this.err=.075;this.cover=null;G.mission.alarm(this)}

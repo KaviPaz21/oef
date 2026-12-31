@@ -31,7 +31,8 @@ export class Assets{
     for(const k of['c','n','r'])this['ground_'+k]=stack(GROUND.map(n=>this.ground[n][k]),this.maxAniso);
     for(const n of GROUND)for(const k of['c','n','r'])this.ground[n][k].dispose();
   }
-  prep(g){g.scene.updateMatrixWorld(true);g.scene.traverse(o=>{if(!o.isMesh)return;for(const m of[o.material]){for(const k of['map','normalMap','roughnessMap'])if(m[k])m[k].anisotropy=Math.min(4,this.maxAniso)}})}
+  prep(g){g.scene.updateMatrixWorld(true);g.scene.traverse(o=>{if(!o.isMesh)return;for(const m of[o.material]){if(m.transmission>0){m.transmission=0;m.transparent=true;m.opacity=.35;m.depthWrite=false;m.roughness=Math.min(m.roughness,.15)} // three.js draws the whole scene twice for real transmission
+    for(const k of['map','normalMap','roughnessMap'])if(m[k])m[k].anisotropy=Math.min(4,this.maxAniso)}})}
   // plain (un-quantised, transform baked) geometry + material pairs for one named node
   parts(model,node){
     const g=this.models[model].scene,out=[];const root=node?g.getObjectByName(node):g;if(!root)throw new Error('no node '+model+'/'+node);

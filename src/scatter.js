@@ -5,10 +5,10 @@ const CELL=32,N=1024/CELL;
 export function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
 // model, variants, per-lod distances, draw radius
 const TYPES={
-  grass:{k:'plant',v:['grass/a','grass/c','grass/d'],d:[5,12],far:52,fade:1},
-  scrub:{k:'plant',v:['scrub/a','scrub/b','scrub/c','scrub/d'],d:[9,24],far:150},
-  bush:{k:'plant',v:['bush_a','bush_b','bush_c/a','bush_c/d'],d:[11,34],far:380},
-  tree:{k:'plant',v:['tree_a','tree_b'],d:[16,52],far:900},
+  grass:{k:'plant',v:['grass/a','grass/c','grass/d'],d:[5,12,25],thin:.42,far:52,fade:1},
+  scrub:{k:'plant',v:['scrub/a','scrub/b','scrub/c','scrub/d'],d:[9,24,44],thin:.3,far:150},
+  bush:{k:'plant',v:['bush_a','bush_b','bush_c/a','bush_c/d'],d:[11,34,62],thin:.24,far:380},
+  tree:{k:'plant',v:['tree_a','tree_b'],d:[16,52,100],thin:.24,far:900},
   pebble:{k:'rock',v:['rocks_s/a','rocks_s/b','rocks_s/c','rocks_s/d'],d:[7],far:46},
   rock:{k:'rock',v:['rocks_m/a','rocks_m/b'],d:[9,30],far:150},
   slab:{k:'rock',v:['stones'],d:[14,45],far:170},
@@ -16,13 +16,18 @@ const TYPES={
   cliff:{k:'rock',v:['cliff_a','cliff_b'],d:[45,150],far:1200},
   wood:{k:'rock',v:['branch/a','branch/b','trunk'],d:[12],far:110},
 };
+// far plants: keep a share of the leaf cards and enlarge them so the crown stays as full
+function thin(geo,keep,seed){const r=rng(seed),ix=geo.index.array,P=geo.attributes.position,n=P.count,pr=new Int32Array(n);for(let i=0;i<n;i++)pr[i]=i;const f=x=>{while(pr[x]!==x)x=pr[x]=pr[pr[x]];return x};for(let i=0;i<ix.length;i+=3){pr[f(ix[i])]=f(ix[i+1]);pr[f(ix[i+1])]=f(ix[i+2])}
+  const c=new Map();for(let i=0;i<n;i++){const k=f(i);let q=c.get(k);if(!q)c.set(k,q={x:0,y:0,z:0,n:0,on:r()<keep});q.x+=P.getX(i);q.y+=P.getY(i);q.z+=P.getZ(i);q.n++}const g=geo.clone(),a=g.attributes.position,s=Math.min(2,.92/Math.sqrt(keep));for(let i=0;i<n;i++){const q=c.get(f(i));a.setXYZ(i,q.x/q.n+(P.getX(i)-q.x/q.n)*s,q.y/q.n+(P.getY(i)-q.y/q.n)*s,q.z/q.n+(P.getZ(i)-q.z/q.n)*s)}const o=[];for(let i=0;i<ix.length;i+=3)if(c.get(f(ix[i])).on)o.push(ix[i],ix[i+1],ix[i+2]);g.setIndex(o);return g}
+// an instanced detail level only needs drawing into the shadow maps that cover its distance
+export function shadowRange(im,csm,near,far,pad){im.onBeforeShadow=(r,o,c,sc)=>{const i=csm.lights.findIndex(l=>l.shadow.camera===sc);if(i<0)return;const F=Math.min(csm.camera.far,csm.maxFar),a=(i?csm.breaks[i-1]:0)*F,b=csm.breaks[i]*F;o.userData.keep=o.count;if(near-pad>b||far+pad<a)o.count=0};im.onAfterShadow=(r,o)=>{if(o.userData.keep!==undefined){o.count=o.userData.keep;o.userData.keep=undefined}}}
 export class Scatter{
   constructor(scene,assets,shading,terrain,q,keepOut){
     this.q=q;this.scene=scene;this.types={};this.last=new THREE.Vector3(1e9,0,0);this.lastDir=new THREE.Vector3();this.solids=[];
     this.fr=new THREE.Frustum();this.pm=new THREE.Matrix4();
     for(const[name,t]of Object.entries(TYPES)){
-      const T=this.types[name]={name,...t,vars:t.v.map(v=>{const[m,x='']=v.split('/');const lods=assets.lods(m,x).map(parts=>parts.map(p=>({geo:p.geo,mat:this.material(p.mat,t.k,shading,name)})));return{lods,cells:Array.from({length:N*N},()=>null),box:lods[0][0].geo.boundingBox}})};
-      for(const v of T.vars)v.meshes=v.lods.map((parts,li)=>parts.map(p=>{const im=new THREE.InstancedMesh(p.geo,p.mat,1);im.count=0;im.frustumCulled=false;im.receiveShadow=true;im.castShadow=name!=='pebble'&&name!=='grass'&&(li<(name==='scrub'?1:2)||name==='cliff'||name==='boulder');im.matrixAutoUpdate=false;im.visible=false;scene.add(im);return im}));
+      const T=this.types[name]={name,...t,vars:t.v.map(v=>{const[m,x='']=v.split('/');const lods=assets.lods(m,x).map(parts=>parts.map(p=>({geo:p.geo,mat:this.material(p.mat,t.k,shading,name)})));if(t.thin){const l=lods[lods.length-1];lods.push(l.map((p,i)=>({geo:/bark|trunk|branch|stem/i.test(p.mat.name)&&!p.mat.alphaTest?p.geo:thin(p.geo,t.thin,31+i),mat:p.mat})))}return{lods,cells:Array.from({length:N*N},()=>null),box:lods[0][0].geo.boundingBox}})};
+      for(const v of T.vars)v.meshes=v.lods.map((parts,li)=>parts.map(p=>{const im=new THREE.InstancedMesh(p.geo,p.mat,1);im.count=0;im.frustumCulled=false;im.receiveShadow=true;im.castShadow=name!=='pebble'&&name!=='grass'&&(li<(name==='scrub'?1:2)||name==='cliff'||name==='boulder');im.matrixAutoUpdate=false;im.visible=false;if(im.castShadow)shadowRange(im,shading.csm,li?t.d[li-1]*q.lod:0,li<t.d.length?t.d[li]*q.lod:1e9,name==='tree'||name==='cliff'||name==='boulder'?18:6);scene.add(im);return im}));
     }
     this.place(terrain,keepOut);
   }
