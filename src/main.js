@@ -1,4 +1,5 @@
 // Start-up and the main loop: ties input, player, guards, truck, mission and picture together.
+import './net.js';
 import './style.css';
 import * as THREE from 'three';
 import {PRESETS,settings,saveSettings,firstRun,diff} from './settings.js';
