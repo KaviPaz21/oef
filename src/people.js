@@ -16,7 +16,7 @@ export class Hand{
     this.off=this.basis(f,nn,Q()).invert().multiply(bw(this.hand,Q()));this.palm=nn.clone();
     const ax=V().crossVectors(f,nn).normalize();this.fing=[];for(let k=0;k<5;k++)for(const j of['','1','2']){const b=n('Finger'+k+j);if(!b)continue;const la=ax.clone();if(k===0)la.copy(V().crossVectors(pos(n('Finger02')||b,V()).sub(pos(n('Finger0'),V())).normalize(),nn).normalize());la.applyQuaternion(bw(b,Q()).invert()).normalize();this.fing.push({b,k,j:j===''?0:+j,la,q0:b.quaternion.clone()})}
   }
-  curl(v,thumb=.4,index=v){for(const x of this.fing){const a=x.k===0?thumb*[.3,.5,.6][x.j]:(x.k===1?index:v)*[1,1.15,.75][x.j];x.b.quaternion.copy(x.q0).multiply(q1.setFromAxisAngle(x.la,a))}}
+  curl(v,thumb=.4,index=v){for(const x of this.fing){const a=x.k===0?thumb*[.3,.5,.6][x.j]:(x.k===1?index:v)*[1,1.15,.75][x.j];x.b.quaternion.copy(x.q0).multiply(q1.setFromAxisAngle(x.la,a))}this.hand.updateWorldMatrix(false,true)}
   // wrist to T (world), elbow pushed towards pole, hand turned to q
   reach(T,q,pole){const S=pos(this.up,V()),E=pos(this.fore,V()),W=pos(this.hand,V());const a=S.distanceTo(E),b=E.distanceTo(W);const d=t1.subVectors(T,S);let L=d.length();const mx=(a+b)*.998;const D=d.clone().normalize();if(L>mx)L=mx;const ca=Math.min(1,Math.max(-1,(a*a+L*L-b*b)/(2*a*L)));const p=pole.clone().addScaledVector(D,-pole.dot(D)).normalize();
     const E2=S.clone().addScaledVector(D,ca*a).addScaledVector(p,Math.sqrt(1-ca*ca)*a);turnWorld(this.up,q3.setFromUnitVectors(t2.subVectors(E,S).normalize(),t3.subVectors(E2,S).normalize()));
@@ -24,10 +24,10 @@ export class Hand{
 }
 export const GRIPS={ // in weapon space: grip centre, finger direction, palm direction
   ak:{R:{p:[.0,-.015,.158],f:[0,-.35,-1],n:[-1,0,0],c:1.15,i:.75},L:{p:[.004,.03,-.15],f:[1,.12,-.42],n:[-.05,1,.05],c:1.1}},
-  carbine:{R:{p:[0,-.062,.104],f:[0,-.35,-1],n:[-1,0,0],c:1.15,i:.75},L:{p:[.004,.0,-.215],f:[1,.12,-.42],n:[-.05,1,.05],c:1.45}},
+  carbine:{R:{p:[0,-.062,.104],f:[0,-.35,-1],n:[-1,0,0],c:1.15,i:.75},L:{p:[.015,-.001,-.185],f:[.8,.12,-.65],n:[.12,1,.03],c:.82,t:.85}},
   pistol:{R:{p:[.004,.012,.004],f:[0,-.22,-1],n:[-1,0,0],c:1.25,i:.7},L:{p:[-.016,-.006,-.006],f:[.45,-.35,-1],n:[1,.05,.25],c:1.05}},
 };
-export function hold(hand,g,M,pole,{pull=0,curl}={}){const wq=q3.setFromRotationMatrix(m1.extractRotation(M)).clone();const f=V().fromArray(g.f).normalize().applyQuaternion(wq),n=V().fromArray(g.n).normalize().applyQuaternion(wq);const p=V().fromArray(g.p).applyMatrix4(M);n.addScaledVector(f,-n.dot(f)).normalize();p.addScaledVector(f,-.085).addScaledVector(n,-.028);const q=hand.basis(f,n,Q()).multiply(hand.off);hand.reach(p,q,pole);hand.curl(curl??g.c,.55,(g.i??g.c)+pull*.35)}
+export function hold(hand,g,M,pole,{pull=0,curl}={}){const wq=q3.setFromRotationMatrix(m1.extractRotation(M)).clone();const f=V().fromArray(g.f).normalize().applyQuaternion(wq),n=V().fromArray(g.n).normalize().applyQuaternion(wq);const p=V().fromArray(g.p).applyMatrix4(M);n.addScaledVector(f,-n.dot(f)).normalize();p.addScaledVector(f,-.085).addScaledVector(n,-.028);const q=hand.basis(f,n,Q()).multiply(hand.off);hand.reach(p,q,pole);hand.curl(curl??g.c,g.t??.55,(g.i??g.c)+pull*.35)}
 export class People{
   constructor(assets,shading,scene){this.A=assets;this.S=shading;this.scene=scene;this.clips={};this.mats=new Set();
     for(const a of assets.models.anims.animations){const n=a.name.replace(/^m_/,'').replace(/_01$/,'').replace('_neutral','');const root=a.tracks.find(t=>t.name==='Bip01.position');let dz=0;if(root){const v=root.values;dz=v[v.length-1]-v[2];for(let i=0;i<v.length;i+=3){v[i]=0;v[i+2]=0}}

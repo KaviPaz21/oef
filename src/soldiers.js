@@ -9,7 +9,7 @@ export class Guard{
   say(k,vol=.5,rate=1){if(this.talk>0)return;this.talk=2.5;this.G.audio.any(k,{at:this.pos,vol,ref:4,rate})}
   go(x,z,v){if(this.fixed)return false;const p=this.nav.path(this.pos.x,this.pos.z,x,z);if(!p){this.path=null;return false}this.path=p;this.pi=1;this.gv=v;return true}
   // how much of the player this guard can make out right now
-  sight(){const G=this.G,P=G.player;if(P.hp.dead||G.inCar&&false)return{visible:0};const e=this.p.eye(a);e.y+=.09;const t=P.eyePos(b);const dx=t.x-e.x,dz=t.z-e.z,dist=Math.hypot(dx,dz,t.y-e.y);if(dist>75)return{visible:0};const ang=angle(this.yaw+(this.p.look||0),Math.atan2(dx,dz)),hot=this.state>=S.ALERTED;const half=hot?1.75:1.15;if(ang>half&&dist>1.6)return{visible:0};
+  sight(){const G=this.G,P=G.player;if(P.hp.dead||this.group==='post'&&G.inCar&&!G.mission.flags.hot)return{visible:0}; /* a truck with papers is expected at the post */const e=this.p.eye(a);e.y+=.09;const t=P.eyePos(b);const dx=t.x-e.x,dz=t.z-e.z,dist=Math.hypot(dx,dz,t.y-e.y);if(dist>75)return{visible:0};const ang=angle(this.yaw+(this.p.look||0),Math.atan2(dx,dz)),hot=this.state>=S.ALERTED;const half=hot?1.75:1.15;if(ang>half&&dist>1.6)return{visible:0};
     let v=0;const H=P.eye;for(const[y,k]of[[H,.45],[H*.62,.35],[H*.25,.2]]){c.set(P.pos.x,P.pos.y+y,P.pos.z);if(G.phys.clear(e,c))v+=k}if(v<=0)return{visible:0};if(G.inCar)return{visible:1,dist,light:1,stance:1,speed:1,focus:1};
     const veg=G.T.mask(1,2,P.pos.x,P.pos.z);let st=P.hidden;if(P.stance!=='stand')st*=1-Math.min(.75,veg*1.2)*(P.stance==='prone'?1:.6);
     return{visible:v,dist,light:G.lightAt(P.pos),stance:hot?Math.max(.55,st):st,speed:Math.min(1,P.speed/5.6),focus:ang<.45?1:ang<.85?.62:.32}}

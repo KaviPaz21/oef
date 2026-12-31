@@ -12,7 +12,7 @@ void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
   vec3 c=inputColor.rgb;vec2 q=uv-.5;
   if(rays>.5&&sunV>.01){vec2 dir=(sunP-uv)/18.;vec2 p=uv;float s=0.,w=1.;float j=gh(uv*resolution+uT);p+=dir*j;for(int i=0;i<18;i++){vec3 t=textureLod(inputBuffer,clamp(p,.001,.999),2.).rgb;s+=smoothstep(1.3,5.,max(t.r,t.g))*w;w*=.93;p+=dir;}
     c+=vec3(1.,.76,.48)*s*.0125*sunV*(1.-smoothstep(.2,1.1,length(sunP-uv)));}
-  if(night>.5){float l=dot(c,vec3(.25,.6,.15));l=pow(l*3.2,.72);float n=gh(uv*resolution*.5+fract(uT*7.)*91.);l+= (n-.5)*.16;c=vec3(.10,.92,.42)*l*.85+vec3(.6,1.,.7)*max(l-.9,0.);float r=length(q*vec2(aspect,1.));c*=smoothstep(.62,.46,r);outputColor=vec4(clamp(c,0.,1.),1.);return;}
+  if(night>.5){float l=dot(c,vec3(.25,.6,.15));l=pow(l*3.2,.72);float n=gh(uv*resolution*.5+fract(uT*7.)*91.);l+= (n-.5)*.16;l=l/(1.+l*.55);c=mix(vec3(.02,.10,.03),vec3(.34,.86,.36),l)*l*1.25+vec3(.5,.35,.4)*smoothstep(.75,1.3,l)*.6;float r=length(q*vec2(aspect,1.));c*=smoothstep(.62,.46,r);outputColor=vec4(clamp(c,0.,1.),1.);return;}
   if(therm>.5){float l=dot(c,vec3(.3,.5,.2));l=l>40.?1.:.10+.34*pow(clamp(l*.35,0.,1.),.6);l+=(gh(uv*resolution*.5+fract(uT*5.)*37.)-.5)*.045;c=vec3(l)*vec3(.95,1.,1.03);float r=length(q*vec2(aspect,1.));c*=1.-.35*smoothstep(.3,.9,r);c*=.96+.04*sin(uv.y*resolution.y*1.6);outputColor=vec4(clamp(c,0.,1.),1.);return;}
   c=film(c);
   float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,.94);

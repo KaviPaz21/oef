@@ -121,5 +121,5 @@ class Game{
     if(!settings.dynamic||this.state!=='play'&&this.state!=='title')return;const was=this.res;if(this.ms>21)this.res=Math.max(.5,this.res*(this.ms>32?.8:.9));else if(this.ms<14.5&&this.res<1){this.up=(this.up||0)+1;if(this.up>3){this.up=0;this.res=Math.min(1,this.res*1.08)}}else this.up=0;if(Math.abs(was-this.res)>.01)this.resize()}
 }
 const tick=()=>new Promise(r=>setTimeout(r,0));
-const G=new Game();if(Q.has('test')||Q.has('debug'))window.G=Object.assign(G,{THREE});
+const G=new Game();if(Q.has('test')||Q.has('debug'))window.G=Object.assign(G,{THREE,settings});
 G.boot().catch(e=>{console.error(e);G.ui.load(0,'Loading failed. Check your connection and reload the page. ('+String(e.message||e).slice(0,120)+')')});

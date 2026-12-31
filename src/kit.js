@@ -13,7 +13,7 @@ export const MATS={
   concrete:{t:'concrete_wall_008',s:2.6,c:[1.05,.98,.86],w:0,n:1},
   floor:{t:'concrete_floor_worn_001',s:2.5,c:[1.5,1.36,1.16],w:0,n:1},
   tarmac:{t:'worn_asphalt',s:3,c:[1.6,1.45,1.25],w:0,n:1},
-  sheet:{t:'worn_corrugated_iron',s:1.7,c:[1.05,.98,.88],w:0,m:.35,n:1},
+  sheet:{t:'worn_corrugated_iron',s:1.7,c:[1.75,1.6,1.4],w:0,m:.35,n:1},
   sheet2:{t:'corrugated_iron_02',s:1.7,c:[1.6,1.55,1.4],w:0,m:.3,n:1.1},
   green:{t:'green_metal_rust',s:1.6,c:[.9,.95,.85],w:0,m:.2,n:1},
   steel:{t:'rusty_metal_02',s:1.4,c:[.36,.33,.31],w:0,m:.5,n:1},
