@@ -1,0 +1,9 @@
+// Joins one-clip GLB files into a single animation file: rotations for body bones, plus the hip path.
+import {NodeIO,Document} from '@gltf-transform/core';import {ALL_EXTENSIONS} from '@gltf-transform/extensions';import {resample,prune,dedup,meshopt} from '@gltf-transform/functions';import {MeshoptEncoder,MeshoptDecoder} from 'meshoptimizer';import fs from 'fs';
+const[dir,out]=process.argv.slice(2);await MeshoptEncoder.ready;const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder,'meshopt.decoder':MeshoptDecoder});
+const base=await io.read(dir+'/'+fs.readdirSync(dir).filter(f=>f.endsWith('.glb'))[0]);const root=base.getRoot();root.listAnimations().forEach(a=>a.dispose());const by={};root.listNodes().forEach(n=>by[n.getName()]=n);const buf=root.listBuffers()[0]||base.createBuffer();
+const SKIP=/Caninus|Cheek|Eye|Masseter|Mouth|Lip|Jaw|Tongue|Nose|eyebrow|Finger|Toe|Nub/i;
+for(const f of fs.readdirSync(dir).filter(f=>f.endsWith('.glb')).sort()){const d=await io.read(dir+'/'+f);const src=d.getRoot().listAnimations()[0];const a=base.createAnimation(f.replace('.glb',''));let n=0;
+  for(const c of src.listChannels()){const nm=c.getTargetNode().getName(),p=c.getTargetPath();if(SKIP.test(nm)||!by[nm])continue;if(!(p==='rotation'||(p==='translation'&&nm==='Bip01')))continue;const s=c.getSampler();const mk=x=>base.createAccessor().setType(x.getType()).setArray(x.getArray().slice()).setBuffer(buf);const ns=base.createAnimationSampler().setInput(mk(s.getInput())).setOutput(mk(s.getOutput())).setInterpolation(s.getInterpolation());a.addSampler(ns);a.addChannel(base.createAnimationChannel().setTargetNode(by[nm]).setTargetPath(p).setSampler(ns));n++}
+  console.log(a.getName(),n)}
+await base.transform(resample({tolerance:2e-4}),dedup(),prune({keepLeaves:true}),meshopt({encoder:MeshoptEncoder,level:'medium'}));await io.write(out,base);console.log(fs.statSync(out).size);
